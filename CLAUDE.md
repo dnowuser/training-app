@@ -20,7 +20,7 @@ npm run check          # all of the above; run before every commit
 
 ## Stack
 
-React 19 + TypeScript + Vite, React Router (data router in `src/main.tsx`), Tailwind CSS v4, `@supabase/supabase-js`. Supabase provides Postgres, auth, and the private `media` storage bucket. Hosted on Vercel (`vercel.json` rewrites all paths to the SPA). Mobile-first: it's used on a phone at the gym and added to the home screen.
+React 19 + TypeScript + Vite, React Router (data router in `src/main.tsx`), Tailwind CSS v4, `@supabase/supabase-js`. Supabase provides Postgres, auth, and the private `media` storage bucket. Hosted on Vercel (`vercel.json` rewrites every path except `/assets/` and `/api/` to the SPA, and runs the daily keep-alive cron). Mobile-first: it's used on a phone at the gym and added to the home screen.
 
 ## Layout
 
@@ -124,7 +124,7 @@ Wayson should never have to leave the Today screen to know what to do. Every exe
 
 ## Status
 
-- Live: Supabase project `ucctcbocfoietldrrqea` (connected to claude.ai), deployed on Vercel. Cycle 1 started Mon 2026-10-12; sessions are generated through 2026-12-06.
+- Live: Supabase project `ucctcbocfoietldrrqea` (connected to claude.ai), deployed on Vercel. Cycle 1 started Mon 2026-10-12; sessions are generated through 2027-01-03 (the end of the cycle). The free Supabase project pauses after about a week without use, and then the app can't load: `api/keepalive.js`, a daily Vercel cron in `vercel.json`, makes one small read to keep it awake. If the app won't load, check the project's status first and restore it if it's paused.
 - Built: phase 1 (sign-in, Today with set logging and rest timer, Calendar, Day detail with one-off edits and moving, offline set queue and app shell), phase 2 (Feats with ladders and milestones, photo and video uploads, Progress charts with target lines, Media timeline and compare), phase 3 (Search, Plan editor with regeneration, change log, cycle controls, Week review with a summary for Claude).
 - The database is ahead of `data/program.json`: mobility blocks are now specific exercises, zone 2 has a 156 bpm cap (Wayson is 24, 5 ft 9, 160 lb), the week is a 5-day split (Tue and Sat posterior, Sun and Wed anterior, Fri arms, shoulders, traps and bench, jumps Mon and Wed, runs on Mon (sprints), Sat (intervals) and Sun (long zone 2), Thu mobility and foot work, handstand the only calisthenics skill for now, weighted pull-ups on both posterior days; each lifting day opens with one ~20 min warm-up and mobility block: general warm-up, sciatica care, two short stretches, then activation; there is no end-of-day mobility), lifting comes before running on Sat and Sun, Sunday runs lengthen over the cycle, bench training max is 215, and feats carry ETAs in `rough_time`. Read the database, not the seed, for the current plan.
 - Open decisions are listed at the end of docs/app-plan.md.
