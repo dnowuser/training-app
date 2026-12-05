@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { insertSet } from '../lib/api'
-import { applyTrainingMaxesLater } from '../lib/finish'
+import { applyTrainingMaxesLater, finishPastDays } from '../lib/finish'
+import { localISODate } from '../lib/dates'
+import { recall, remember } from '../lib/remember'
 import { flushQueue, QUEUE_EVENT, readQueue } from '../lib/offline'
 import { flushOutbox, OUTBOX_EVENT, readOutbox } from '../lib/outbox'
 import { prefetch } from '../lib/prefetch'
@@ -28,6 +30,16 @@ export function SyncBanner() {
         // Other changes wait until every set is in, so a finished session's training max sees them.
         const other = !sets.remaining && readOutbox().length ? await flushOutbox(db, (date, id) => applyTrainingMaxesLater(db, date, id)) : null
         setError((sets.remaining && sets.error) || (other?.remaining && other.error) || null)
+        // Once a day, with everything sent: finish earlier days that were left open.
+        const today = localISODate()
+        if (!readQueue().length && !readOutbox().length && recall('finished-past-days-on', '') !== today) {
+          try {
+            await finishPastDays(db, today)
+            remember('finished-past-days-on', today)
+          } catch {
+            // Try again next time; this never holds up sending sets.
+          }
+        }
       } finally {
         running = false
       }
