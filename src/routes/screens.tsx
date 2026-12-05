@@ -3,7 +3,7 @@ import { AnatomyMap } from '../components/AnatomyMap'
 import { NOT_DRAWN } from '../lib/anatomy'
 import { Link } from 'react-router'
 import { addDays, localISODate, startOfWeek } from '../lib/dates'
-import { balanceColor, loadPlan, muscleBalance, type MuscleRef, type PlanItem } from '../lib/overview'
+import { balanceColor, daysSinceTraining, loadPlan, moodFor, muscleBalance, type MuscleRef, type PlanItem } from '../lib/overview'
 import { download, exportAll, exportLogCsv } from '../lib/exportData'
 import { supabase } from '../lib/supabase'
 
@@ -58,7 +58,9 @@ export function MoreScreen() {
 /** This week's training balance on the body map; tap through to the week plan. */
 function WeekMuscles() {
   const [data, setData] = useState<{ items: PlanItem[]; muscles: MuscleRef[] } | null>(null)
+  const [daysOff, setDaysOff] = useState<number | null>(null)
   useEffect(() => {
+    daysSinceTraining(supabase!, localISODate()).then(setDaysOff, () => setDaysOff(null))
     const monday = startOfWeek(localISODate())
     loadPlan(supabase!, monday, addDays(monday, 6)).then(setData, () => setData({ items: [], muscles: [] }))
   }, [])
@@ -72,7 +74,7 @@ function WeekMuscles() {
         <span className="text-sm text-neutral-500">Week plan ›</span>
       </div>
       {data ? (
-        <AnatomyMap fills={fills} label="This week's training balance" className="mx-auto mt-2 w-full max-w-xs" />
+        <AnatomyMap fills={fills} label="This week's training balance" mood={moodFor(daysOff)} className="mx-auto mt-2 w-full max-w-xs" />
       ) : (
         <div className="mx-auto mt-2 aspect-square w-full max-w-xs animate-pulse rounded-xl bg-neutral-200 dark:bg-neutral-800" />
       )}
@@ -84,6 +86,9 @@ function WeekMuscles() {
         />
         <span>Over</span>
       </div>
+      {daysOff !== null && daysOff >= 3 && (
+        <p className="mt-2 text-sm font-medium text-red-600 dark:text-red-400">{daysOff} days since your last workout</p>
+      )}
       {low.length > 0 && (
         <p className="mt-2 text-sm">
           <span className="text-neutral-500">Low: </span>

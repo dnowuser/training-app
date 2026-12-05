@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balanceColor, estimateSeconds, featTable, muscleBalance, muscleTree, regionBalance, workSets, type MuscleRef, type PlanItem } from './overview'
+import { balanceColor, estimateSeconds, moodFor, featTable, muscleBalance, muscleTree, regionBalance, workSets, type MuscleRef, type PlanItem } from './overview'
 
 const ref = (name: string, part: string, grp: string, side: MuscleRef['side'], position: number): MuscleRef => ({
   name,
@@ -100,5 +100,11 @@ describe('muscleBalance', () => {
     const rows = muscleBalance([item('a', 4, ['lats', 'biceps'])], r, 1)
     expect(rows.find((x) => x.muscle === 'lats')).toMatchObject({ perWeek: 4, target: 10 })
     expect(rows[0].muscle).toBe('lats')
+  })
+})
+
+describe('moodFor', () => {
+  it('sours with days off', () => {
+    expect([null, 0, 2, 3, 4, 5, 6, 7, 14].map((d) => moodFor(d))).toEqual([0, 0, 0, 1, 1, 2, 2, 3, 3])
   })
 })
