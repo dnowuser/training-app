@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { caretToEnd } from '../lib/caret'
+import { recall, remember } from '../lib/remember'
 import { Link } from 'react-router'
 import {
   addSession,
@@ -518,7 +519,9 @@ function SessionView({
   async function changeTm(item: DayExercise, value: number, before: number | undefined) {
     try {
       await setTrainingMax(db, item.exercise, value, session.date, before)
-      reload()
+      // Use the new max straight away: a reload on weak signal can come back with the
+      // phone's saved copy, which still has the old one.
+      setDay((d) => d && { ...d, trainingMaxes: new Map(d.trainingMaxes).set(item.exercise_id, value) })
     } catch (e) {
       onError(isNetworkError(e) ? 'Changing the training max needs signal.' : e instanceof Error ? e.message : String(e))
     }
@@ -631,7 +634,15 @@ function SessionView({
 
   const sections = sectionsOf(items)
   // A section or group is open until all its sets are logged; a tap overrides that either way.
-  const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({})
+  // Sections you fold or open stay that way when you come back to the day.
+  const foldsKey = `folds:${session.id}`
+  const [openOverride, setOpenOverrideState] = useState<Record<string, boolean>>(() => recall(foldsKey, {}))
+  const setOpenOverride = (update: (o: Record<string, boolean>) => Record<string, boolean>) =>
+    setOpenOverrideState((o) => {
+      const next = update(o)
+      remember(foldsKey, next)
+      return next
+    })
   const rowsOf = (item: DayExercise) => rowsFor(item, setsFor(item.id), day.trainingMaxes.get(item.exercise_id))
   const progress = (list: DayExercise[]) => {
     const rows = list.filter((it) => !it.skipped).flatMap((it) => rowsOf(it).filter((r) => r.planned && !r.planned.isWarmup))
@@ -956,7 +967,15 @@ function ExerciseCard({
   const [showNote, setShowNote] = useState(false)
   const [showActions, setShowActions] = useState(false)
   // Tap the name to fold the whole card; warm-ups stay folded unless opened.
-  const [collapsed, setCollapsed] = useState(() => rows.some((r) => !r.planned?.isWarmup) && rows.every((r) => r.planned?.isWarmup || r.logged))
+  // A card you fold stays folded when you come back to the day.
+  const cardKey = `card:${item.id}`
+  const [collapsed, setCollapsedState] = useState<boolean>(() =>
+    recall(cardKey, rows.some((r) => !r.planned?.isWarmup) && rows.every((r) => r.planned?.isWarmup || r.logged)),
+  )
+  const setCollapsed = (v: boolean) => {
+    remember(cardKey, v)
+    setCollapsedState(v)
+  }
   const [showWarmups, setShowWarmups] = useState(false)
   const last = history[0]
   const suggestion = MEASURE_FIELDS[item.exercise.measure].includes('load_lb') ? nextLoad(p, last) : null
@@ -1562,7 +1581,8 @@ function SetEditor({
   const [paceText, setPaceText] = useState('')
 
   const bump = (f: SetField, by: number) =>
-    setText((t) => ({ ...t, [f]: show(f, Math.max(0, (read(f, t[f]) ?? 0) + by)) }))
+    // Weight can go below zero for assisted work (an assisted pull-up is −160 lb).
+    setText((t) => ({ ...t, [f]: show(f, Math.max(f === 'load_lb' ? -500 : 0, (read(f, t[f]) ?? 0) + by)) }))
 
   const distance = read('distance_m', text.distance_m ?? '')
   const seconds = read('seconds', text.seconds ?? '')

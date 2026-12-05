@@ -10,21 +10,26 @@ export interface MuscleFill {
  * Front and back anatomy figures with every muscle drawn separately and outlined,
  * coloured per muscle (muscle_ref names). Muscles without a fill stay neutral.
  */
+/** How the face feels about your training: 0 happy (trained lately) to 3 angry (a week or more off). */
+export type Mood = 0 | 1 | 2 | 3
+
 export function AnatomyMap({
   fills,
   label,
   className = 'w-full max-w-sm',
+  mood = 0,
   children,
 }: {
   fills: Record<string, MuscleFill>
   label: string
   className?: string
+  mood?: Mood
   children?: ReactNode
 }) {
   return (
     <figure className={className}>
       <svg viewBox="0 0 214 214" role="img" aria-label={label} className="w-full">
-        <Body figure={FRONT} fills={fills} dx={2} label="Front" />
+        <Body figure={FRONT} fills={fills} dx={2} label="Front" mood={mood} />
         <Body figure={BACK} fills={fills} dx={112} label="Back" />
       </svg>
       {children}
@@ -32,7 +37,7 @@ export function AnatomyMap({
   )
 }
 
-function Body({ figure, fills, dx, label }: { figure: Figure; fills: Record<string, MuscleFill>; dx: number; label: string }) {
+function Body({ figure, fills, dx, label, mood = 0 }: { figure: Figure; fills: Record<string, MuscleFill>; dx: number; label: string; mood?: Mood }) {
   const shape = (name: string, d: string, key: string) => {
     const f = fills[name]
     return (
@@ -49,13 +54,7 @@ function Body({ figure, fills, dx, label }: { figure: Figure; fills: Record<stri
         <path d={figure.silhouette} transform="translate(100 0) scale(-1 1)" />
         <circle cx={figure.head.cx} cy={figure.head.cy} r={figure.head.r} />
       </g>
-      {figure.face && (
-        <g stroke="var(--anatomy-line)" strokeWidth={0.8} strokeLinecap="round" fill="var(--anatomy-line)">
-          <circle cx={figure.head.cx - 3.5} cy={figure.head.cy - 2} r={1.1} stroke="none" />
-          <circle cx={figure.head.cx + 3.5} cy={figure.head.cy - 2} r={1.1} stroke="none" />
-          <path d={`M${figure.head.cx - 4.5} ${figure.head.cy + 2.5} Q${figure.head.cx} ${figure.head.cy + 7} ${figure.head.cx + 4.5} ${figure.head.cy + 2.5}`} fill="none" />
-        </g>
-      )}
+      {figure.face && <Face cx={figure.head.cx} cy={figure.head.cy} r={figure.head.r} mood={mood} />}
       {/* Bold outlines keep every muscle visibly separate. */}
       <g stroke="var(--anatomy-line)" strokeWidth={0.7} strokeLinejoin="round">
         {muscles.map(([name, d]) => shape(name, d, name))}
@@ -70,6 +69,28 @@ function Body({ figure, fills, dx, label }: { figure: Figure; fills: Record<stri
       <text x={50} y={210} textAnchor="middle" fontSize={7} fill="var(--chart-ink)">
         {label}
       </text>
+    </g>
+  )
+}
+
+/** A smiley that sours the longer it's been since you trained: smile, flat, frown, then angry brows and a red face. */
+function Face({ cx, cy, r, mood }: { cx: number; cy: number; r: number; mood: Mood }) {
+  // Mouth: the control point drops from a smile (below the corners) to a frown (above them).
+  const curve = [7, 2.5, -1, -2.5][mood]
+  const corners = cy + (mood >= 2 ? 4 : 2.5)
+  return (
+    <g stroke="var(--anatomy-line)" strokeWidth={0.8} strokeLinecap="round" fill="var(--anatomy-line)">
+      {mood === 3 && <circle cx={cx} cy={cy} r={r - 0.4} fill="#ef4444" fillOpacity={0.35} stroke="none" />}
+      <circle cx={cx - 3.5} cy={cy - 2} r={1.1} stroke="none" />
+      <circle cx={cx + 3.5} cy={cy - 2} r={1.1} stroke="none" />
+      {mood >= 2 && (
+        <path
+          d={`M${cx - 5.5} ${cy - 5.5 + (mood === 3 ? -0.5 : 0)} L${cx - 1.8} ${cy - 3.8} M${cx + 5.5} ${cy - 5.5 + (mood === 3 ? -0.5 : 0)} L${cx + 1.8} ${cy - 3.8}`}
+          fill="none"
+          strokeWidth={mood === 3 ? 1.1 : 0.8}
+        />
+      )}
+      <path d={`M${cx - 4.5} ${corners} Q${cx} ${corners + curve} ${cx + 4.5} ${corners}`} fill="none" />
     </g>
   )
 }

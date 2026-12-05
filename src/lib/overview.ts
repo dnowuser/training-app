@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { check } from './api'
+import { localISODate, parseISODate } from './dates'
 import { isTimedBlock } from './logging'
 import { plannedSets } from './prescription'
 import type { Block, Prescription } from './types'
@@ -424,4 +425,22 @@ export function exerciseFills(muscles: string[]): Record<string, { fill: string;
         : { fill: 'color-mix(in srgb, var(--series-1) 45%, var(--body-muscle))', title: m },
     ]),
   )
+}
+
+/** Whole days since the last logged set (null when nothing has been logged yet). */
+export async function daysSinceTraining(db: SupabaseClient, today: string): Promise<number | null> {
+  const { data, error } = await db.from('sets').select('logged_at').order('logged_at', { ascending: false }).limit(1)
+  if (error) throw error
+  const last = data?.[0]?.logged_at as string | undefined
+  if (!last) return null
+  const lastDay = localISODate(new Date(last))
+  return Math.round((parseISODate(today).getTime() - parseISODate(lastDay).getTime()) / 86_400_000)
+}
+
+/** The body map face's mood: happy within 2 days of training, then flat, frown, and angry from a week. */
+export function moodFor(days: number | null): 0 | 1 | 2 | 3 {
+  if (days === null || days <= 2) return 0
+  if (days <= 4) return 1
+  if (days <= 6) return 2
+  return 3
 }
