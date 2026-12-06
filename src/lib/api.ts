@@ -372,6 +372,26 @@ export async function swapSessionExercise(
   })
 }
 
+/**
+ * Drop an exercise from every week: its weekly plan item is paused (max_week 0, so
+ * it can be brought back) and later planned days are rebuilt without it. Today it's
+ * marked skipped. Needs signal.
+ */
+export async function dropEveryWeek(db: SupabaseClient, item: DayExercise, session: Session): Promise<void> {
+  if (!item.template_item_id) throw new Error(`${item.exercise.name} isn't part of the weekly plan, so there's nothing to drop. Skip it instead.`)
+  check(await db.from('template_items').update({ max_week: 0 }).eq('id', item.template_item_id))
+  check(await db.from('session_exercises').update({ skipped: true }).eq('id', item.id))
+  const until = check<{ date: string }[]>(
+    await db.from('sessions').select('date').not('slot_id', 'is', null).order('date', { ascending: false }).limit(1),
+  )[0]?.date
+  if (until && until > session.date) check(await db.rpc('regenerate_sessions', { p_from: addDays(session.date, 1), p_to: until }))
+  await logChange(db, {
+    summary: `${item.exercise.name} dropped from every week`,
+    affects_from: session.date,
+    details: { template_item_id: item.template_item_id, paused: true },
+  })
+}
+
 export async function addSessionExercise(
   db: SupabaseClient,
   session: Session,

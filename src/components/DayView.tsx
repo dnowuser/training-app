@@ -18,6 +18,7 @@ import {
   updateSessionNotes,
   listExercises,
   swapSessionExercise,
+  dropEveryWeek,
   swapSessions,
   swapTargets,
   updateSet,
@@ -527,6 +528,15 @@ function SessionView({
     }
   }
 
+  async function dropItem(item: DayExercise) {
+    try {
+      await dropEveryWeek(db, item, session)
+      setDay((d) => d && { ...d, exercises: d.exercises.map((e) => (e.id === item.id ? { ...e, skipped: true } : e)) })
+    } catch (e) {
+      onError(isNetworkError(e) ? 'Dropping an exercise needs signal.' : e instanceof Error ? e.message : String(e))
+    }
+  }
+
   async function toggleSkip(item: DayExercise) {
     const skipped = !item.skipped
     const show = () => setDay((d) => d && { ...d, exercises: d.exercises.map((e) => (e.id === item.id ? { ...e, skipped } : e)) })
@@ -673,6 +683,7 @@ function SessionView({
         onDelete={(set) => void remove(set)}
         onUncheck={(set) => void remove(set, false)}
         onSkip={() => void toggleSkip(item)}
+        onDrop={item.template_item_id ? () => void dropItem(item) : undefined}
         onSkipSet={(n, skip) => void skipSet(item, n, skip)}
         onChangeTm={(v) => changeTm(item, v, day.trainingMaxes.get(item.exercise_id))}
         onEdit={() => setEditingItem(editingItem?.id === item.id ? null : item)}
@@ -920,6 +931,7 @@ function ExerciseCard({
   onDelete,
   onUncheck,
   onSkip,
+  onDrop,
   onSkipSet,
   onChangeTm,
   onEdit,
@@ -949,6 +961,7 @@ function ExerciseCard({
   onDelete: (set: LoggedSet) => void
   onUncheck: (set: LoggedSet) => void
   onSkip: () => void
+  onDrop?: () => void
   onSkipSet: (setNumber: number, skip: boolean) => void
   onChangeTm: (value: number) => Promise<void>
   onEdit: () => void
@@ -966,6 +979,8 @@ function ExerciseCard({
   const [showInfo, setShowInfo] = useState(false)
   const [showNote, setShowNote] = useState(false)
   const [showActions, setShowActions] = useState(false)
+  // Drop every week takes two taps.
+  const [confirmDrop, setConfirmDrop] = useState(false)
   // Tap the name to fold the whole card; warm-ups stay folded unless opened.
   // A card you fold stays folded when you come back to the day.
   const cardKey = `card:${item.id}`
@@ -1053,7 +1068,18 @@ function ExerciseCard({
           <CardAction onClick={onEdit} active={isEditing}>
             Edit
           </CardAction>
+          {onDrop && (
+            <CardAction
+              onClick={() => (confirmDrop ? (setConfirmDrop(false), onDrop()) : setConfirmDrop(true))}
+              active={confirmDrop}
+            >
+              {confirmDrop ? 'Every week?' : 'Drop'}
+            </CardAction>
+          )}
         </div>
+      )}
+      {confirmDrop && (
+        <p className="mt-1 text-xs text-neutral-500">Tap again to take {item.exercise.name} out of every week. Claude can bring it back.</p>
       )}
       {!collapsed && (
         <>
