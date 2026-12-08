@@ -18,6 +18,7 @@ import {
   updateSessionNotes,
   listExercises,
   swapSessionExercise,
+  resetSession,
   dropEveryWeek,
   swapSessions,
   swapTargets,
@@ -332,6 +333,7 @@ function SessionView({
   const [editingItem, setEditingItem] = useState<DayExercise | null>(null)
   const [swappingItem, setSwappingItem] = useState<DayExercise | null>(null)
   const [swappingDay, setSwappingDay] = useState(false)
+  const nothingLogged = day.sets.every((x) => !day.exercises.some((i) => i.session_id === session.id && i.id === x.session_exercise_id))
   // The day's notes and feats fold into two chips; tap one to read it.
   const [showDayInfo, setShowDayInfo] = useState<'notes' | 'feats' | null>(null)
   const [tmNotes, setTmNotes] = useState<string[]>([])
@@ -537,6 +539,16 @@ function SessionView({
     }
   }
 
+  /** Started or finished by accident with nothing logged: back to planned. */
+  async function undoStart() {
+    try {
+      await resetSession(db, session)
+      reload()
+    } catch (e) {
+      onError(isNetworkError(e) ? 'Undoing a start needs signal.' : e instanceof Error ? e.message : String(e))
+    }
+  }
+
   async function toggleSkip(item: DayExercise) {
     const skipped = !item.skipped
     const show = () => setDay((d) => d && { ...d, exercises: d.exercises.map((e) => (e.id === item.id ? { ...e, skipped } : e)) })
@@ -728,7 +740,16 @@ function SessionView({
         {session.week && <Badge>Week {session.week}</Badge>}
         {session.is_deload && <Badge tone="amber">Deload</Badge>}
         {finished && <Badge tone="emerald">{session.status === 'done' ? 'Done' : 'Partial'}</Badge>}
-        {session.status === 'planned' && day.sets.every((x) => !items.some((i) => i.id === x.session_exercise_id)) && (
+        {session.status !== 'planned' && nothingLogged && (
+          <button
+            type="button"
+            onClick={() => void undoStart()}
+            className="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-800 dark:text-amber-300"
+          >
+            ↺ Undo start
+          </button>
+        )}
+        {session.status === 'planned' && nothingLogged && (
           <button
             type="button"
             onClick={() => setSwappingDay(!swappingDay)}
