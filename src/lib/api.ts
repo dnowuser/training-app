@@ -392,6 +392,21 @@ export async function dropEveryWeek(db: SupabaseClient, item: DayExercise, sessi
   })
 }
 
+/**
+ * Undo starting (or finishing) a day that has nothing logged: back to planned, with
+ * no start or finish time and no exercises or sets skipped. Then it can be started
+ * again or swapped. Needs signal.
+ */
+export async function resetSession(db: SupabaseClient, session: Session): Promise<void> {
+  check(await db.from('session_exercises').update({ skipped: false, skipped_sets: [] }).eq('session_id', session.id))
+  check(await db.from('sessions').update({ status: 'planned', started_at: null, completed_at: null }).eq('id', session.id))
+  await logChange(db, {
+    summary: `${session.name} on ${session.date} set back to planned (nothing logged)`,
+    affects_from: session.date,
+    details: { session_id: session.id, from: session.status },
+  })
+}
+
 export async function addSessionExercise(
   db: SupabaseClient,
   session: Session,
