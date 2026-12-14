@@ -407,6 +407,25 @@ export async function resetSession(db: SupabaseClient, session: Session): Promis
   })
 }
 
+/** The seven weekly workouts, for doing a different one on a day. */
+export async function listTemplateDays(db: SupabaseClient): Promise<{ id: string; weekday: number; name: string }[]> {
+  return check(await db.from('template_slots').select('id, weekday, name').order('weekday'))
+}
+
+/**
+ * Do another weekday's workout on this day: its exercises are replaced with a fresh
+ * copy of that day's template (the day's week, deload and odd/even rules apply).
+ * No other day moves. Only before anything is logged. Needs signal.
+ */
+export async function applyTemplateDay(db: SupabaseClient, session: Session, slot: { id: string; name: string }): Promise<void> {
+  check(await db.rpc('use_template_day', { p_session: session.id, p_slot: slot.id }))
+  await logChange(db, {
+    summary: `${session.date}: ${slot.name} instead of ${session.name}`,
+    affects_from: session.date,
+    details: { session_id: session.id, slot_id: slot.id, was: session.name },
+  })
+}
+
 export async function addSessionExercise(
   db: SupabaseClient,
   session: Session,

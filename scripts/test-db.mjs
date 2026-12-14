@@ -182,6 +182,31 @@ await test('a moved session stays moved and its old date is not regenerated', as
   assert.equal(after.n, before.n)
 })
 
+await test("a day can take another weekday's workout without moving any other day", async () => {
+  const day = await one(`select id, date, name, week from sessions where date = '2026-11-12' and slot_id is not null`)
+  const other = await one(`select id, name from template_slots where weekday = 5`)
+  const before = await one(`select count(*)::int as n from sessions`)
+  const n = await one(`select use_template_day($1, $2) as n`, [day.id, other.id])
+  const items = await one(
+    `select count(*)::int as n from template_items where slot_id = $1 and (min_week is null or $2 >= min_week) and (max_week is null or $2 <= max_week)
+       and (week_parity is null or (week_parity = 'odd' and $2 % 2 = 1) or (week_parity = 'even' and $2 % 2 = 0))`,
+    [other.id, day.week],
+  )
+  assert.equal(n.n, items.n, 'the day gets that weekday\'s exercises')
+  const after = await one(`select name, customized from sessions where id = $1`, [day.id])
+  assert.equal(after.name, other.name)
+  assert.equal(after.customized, true)
+  const fromOther = await one(
+    `select count(*)::int as n from session_exercises se join template_items ti on ti.id = se.template_item_id where se.session_id = $1 and ti.slot_id <> $2`,
+    [day.id, other.id],
+  )
+  assert.equal(fromOther.n, 0, 'nothing of the old workout is left')
+  await db.query(`select regenerate_sessions($1::date, $1::date + 83)`, [CYCLE_START])
+  const kept = await one(`select name from sessions where id = $1`, [day.id])
+  assert.equal(kept.name, other.name, 'regeneration leaves it alone')
+  assert.equal((await one(`select count(*)::int as n from sessions`)).n, before.n, 'no other day moved')
+})
+
 await test('two days can trade sessions, and trade back, without regeneration undoing it', async () => {
   // The same updates swapSessions (src/lib/api.ts) makes, in the same order.
   const swap = async (a, b) => {
