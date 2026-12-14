@@ -21,6 +21,8 @@ import {
   resetSession,
   dropEveryWeek,
   swapSessions,
+  listTemplateDays,
+  applyTemplateDay,
   swapTargets,
   updateSet,
   updateSetRpe,
@@ -756,7 +758,7 @@ function SessionView({
             aria-expanded={swappingDay}
             className={`rounded-full px-2 py-0.5 font-medium ${swappingDay ? 'bg-emerald-600 text-white' : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200'}`}
           >
-            ⇄ Swap day
+            ⇄ Change day
           </button>
         )}
         {dayNotes.length > 0 && (
@@ -1999,11 +2001,26 @@ function CardAction({ onClick, active = false, children }: { onClick: () => void
 /** Trade this day's workout with another day's: tap the day to swap with. */
 function SwapDayPanel({ session, onClose, onSwapped }: { session: Session; onClose: () => void; onSwapped: () => void }) {
   const [days, setDays] = useState<{ date: string; session: Session | null }[] | null>(null)
+  const [workouts, setWorkouts] = useState<{ id: string; weekday: number; name: string }[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    swapTargets(supabase!, session.date).then(setDays, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+    const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
+    swapTargets(supabase!, session.date).then(setDays, fail)
+    listTemplateDays(supabase!).then(setWorkouts, fail)
   }, [session.date])
+
+  /** Do another weekday's workout on this day; no other day moves. */
+  async function pickWorkout(slot: { id: string; name: string }) {
+    setBusy(true)
+    try {
+      await applyTemplateDay(supabase!, session, slot)
+      onSwapped()
+    } catch (e) {
+      setError(isNetworkError(e) ? 'Changing the workout needs signal. Try again once you are back online.' : e instanceof Error ? e.message : String(e))
+      setBusy(false)
+    }
+  }
 
   async function swap(date: string, other: Session | null) {
     setBusy(true)
@@ -2017,8 +2034,31 @@ function SwapDayPanel({ session, onClose, onSwapped }: { session: Session; onClo
   }
 
   return (
-    <EditPanel name={session.name} title="Swap with another day" onClose={onClose}>
+    <EditPanel name={session.name} title="Change this day" onClose={onClose}>
       {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+      <h4 className="text-sm font-semibold">Do a different workout</h4>
+      <p className="mb-2 text-xs text-neutral-500">Just this day. The rest of the week stays as it is.</p>
+      {workouts && (
+        <ul className="mb-4 grid grid-cols-1 gap-2">
+          {workouts
+            .filter((w) => w.name !== session.name)
+            .map((w) => (
+              <li key={w.id}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void pickWorkout(w)}
+                  className="flex w-full items-baseline gap-3 rounded-xl bg-white px-3 py-3 text-left active:bg-neutral-100 disabled:opacity-40 dark:bg-neutral-900 dark:active:bg-neutral-800"
+                >
+                  <span className="w-10 shrink-0 text-sm text-neutral-500">{['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][w.weekday]}</span>
+                  <span className="min-w-0 flex-1 font-medium">{w.name}</span>
+                </button>
+              </li>
+            ))}
+        </ul>
+      )}
+      <h4 className="text-sm font-semibold">Or trade with another day</h4>
+      <p className="mb-2 text-xs text-neutral-500">The two days swap workouts.</p>
       {!days ? (
         !error && <p className="text-sm text-neutral-500">Loading days…</p>
       ) : (
