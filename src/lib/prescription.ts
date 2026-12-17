@@ -29,6 +29,20 @@ export interface PlannedSet {
  * Timed blocks (minutes only) return no sets: they're logged as done.
  */
 export function plannedSets(p: Prescription, trainingMax?: number): PlannedSet[] {
+  const base = basePlannedSets(p, trainingMax)
+  const last = base.filter((s) => !s.isWarmup).at(-1)
+  if (!last || !p.added_sets) return base
+  const extra = Array.from({ length: p.added_sets }, (_, i) => ({ ...last, setNumber: base.length + i + 1 }))
+  return [...base, ...extra]
+}
+
+/** One more set of an exercise for that day only, or null when it has no sets to copy (a timed block). */
+export function withAddedSet(p: Prescription): Prescription | null {
+  if (!basePlannedSets(p).some((s) => !s.isWarmup)) return null
+  return { ...p, added_sets: (p.added_sets ?? 0) + 1 }
+}
+
+function basePlannedSets(p: Prescription, trainingMax?: number): PlannedSet[] {
   const load = (pct: number) => (trainingMax ? roundToPlate((trainingMax * pct) / 100) : undefined)
   const perSide = Boolean(p.per_side)
 
@@ -107,6 +121,7 @@ export function describePrescription(p: Prescription, trainingMax?: number): str
     main = work ? `${sets} x ${work}` : `${sets} sets`
   }
   if (main && p.per_side) main += ' per side'
+  if (main && p.added_sets) main += ` + ${p.added_sets} more`
 
   const parts = [main]
   if (p.pct_tm !== undefined) {

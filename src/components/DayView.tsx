@@ -53,7 +53,7 @@ import { formatDay, localISODate } from '../lib/dates'
 import { exerciseLevels } from '../lib/muscles'
 import { exerciseFills } from '../lib/overview'
 import { markStep } from '../lib/feats'
-import { describePrescription, formatDuration, plannedSets, type PlannedSet } from '../lib/prescription'
+import { describePrescription, formatDuration, plannedSets, withAddedSet, type PlannedSet } from '../lib/prescription'
 import { parseTime } from '../lib/progress'
 import {
   describeLastTime,
@@ -520,6 +520,21 @@ function SessionView({
     )
   }
 
+  /** One more set of an exercise for this day: a copy of its last work set, to fill in and check like the others. */
+  async function addSet(item: DayExercise) {
+    const current = stored.get(item.id) ?? item
+    const prescription = withAddedSet(current.prescription)
+    if (!prescription) return
+    setDay((d) => d && { ...d, exercises: d.exercises.map((e) => (e.id === item.id ? { ...e, prescription } : e)) })
+    await act(
+      () => updateSessionExercise(db, current, session, { prescription, notes: current.notes }, 'Added a set'),
+      () => {
+        addToOutbox({ kind: 'update', table: 'session_exercises', id: item.id, patch: { prescription } })
+        patchSessionLater({ customized: true })
+      },
+    )
+  }
+
   /** Change a lift's training max by hand, from today. */
   async function changeTm(item: DayExercise, value: number, before: number | undefined) {
     try {
@@ -699,6 +714,7 @@ function SessionView({
         onSkip={() => void toggleSkip(item)}
         onDrop={item.template_item_id ? () => void dropItem(item) : undefined}
         onSkipSet={(n, skip) => void skipSet(item, n, skip)}
+        onAddSet={() => void addSet(item)}
         onChangeTm={(v) => changeTm(item, v, day.trainingMaxes.get(item.exercise_id))}
         onEdit={() => setEditingItem(editingItem?.id === item.id ? null : item)}
         isEditing={editingItem?.id === item.id}
@@ -956,6 +972,7 @@ function ExerciseCard({
   onSkip,
   onDrop,
   onSkipSet,
+  onAddSet,
   onChangeTm,
   onEdit,
   isEditing,
@@ -986,6 +1003,7 @@ function ExerciseCard({
   onSkip: () => void
   onDrop?: () => void
   onSkipSet: (setNumber: number, skip: boolean) => void
+  onAddSet: () => void
   onChangeTm: (value: number) => Promise<void>
   onEdit: () => void
   isEditing: boolean
@@ -1032,7 +1050,6 @@ function ExerciseCard({
     setCollapsed(done)
   }
   const warmups = rows.filter((r) => r.planned?.isWarmup).length
-  const extraKey = rowKey(item.id, Math.max(0, ...rows.map((r) => r.setNumber)) + 1)
   // The first set of the exercise you're on opens on the card. Once a set is checked,
   // the rest stay one-line rows (tap one to open it).
   const firstOpen = rows.find((r) => r.planned && !r.logged && !r.skipped && !r.planned.isWarmup)
@@ -1256,30 +1273,16 @@ function ExerciseCard({
               </li>
             )
           })}
-          {editing === extraKey ? (
+          {!timed && (
             <li>
-              <SetEditor
-                measure={measure}
-                initial={lastValues(rows)}
-                initialNote=""
-                initialRpe={null}
-                asksRpe={asksRpe}
-                onCancel={() => setEditing(null)}
-                onSave={(values, note, rpe) => onSave({ setNumber: Number(extraKey.split(':')[1]) }, values, note, rpe)}
-              />
+              <button
+                type="button"
+                onClick={onAddSet}
+                className="w-full rounded-xl border border-dashed border-neutral-300 py-2.5 text-sm font-medium text-neutral-600 active:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:active:bg-neutral-800"
+              >
+                + Add set
+              </button>
             </li>
-          ) : (
-            !timed && (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setEditing(extraKey)}
-                  className="w-full rounded-xl py-2 text-sm text-neutral-500 active:bg-neutral-100 dark:active:bg-neutral-800"
-                >
-                  + Add set
-                </button>
-              </li>
-            )
           )}
         </ul>
       )}
@@ -1307,16 +1310,6 @@ function loggedValues(s: LoggedSet): SetValues {
     if (s[f] !== null) out[f] = Number(s[f])
   }
   return out
-}
-
-/** Prefill for an extra set: whatever was logged last, else the last planned target. */
-function lastValues(rows: Row[]): SetValues {
-  const last = rows.filter((r) => r.logged).at(-1)?.logged
-  if (last) return loggedValues(last)
-  const planned = rows.filter((r) => r.planned).at(-1)?.planned
-  return planned
-    ? { reps: planned.reps, load_lb: planned.loadLb, seconds: planned.seconds, distance_m: planned.distanceM, contacts: planned.contacts }
-    : {}
 }
 
 /**
