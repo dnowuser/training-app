@@ -207,6 +207,38 @@ await test("a day can take another weekday's workout without moving any other da
   assert.equal((await one(`select count(*)::int as n from sessions`)).n, before.n, 'no other day moved')
 })
 
+await test('days left open finish themselves after the day ends', async () => {
+  // One started day with one set logged (partial), one day with every planned set of its only live exercise logged (done).
+  const a = await one(`select id from sessions where date = '2026-12-08'`)
+  const b = await one(`select id from sessions where date = '2026-12-09'`)
+  const firstA = await one(`select id from session_exercises where session_id = $1 order by position limit 1`, [a.id])
+  await db.query(`update sessions set status = 'in_progress', started_at = '2026-12-08T22:00:00Z' where id = $1`, [a.id])
+  await db.query(`insert into sets (session_exercise_id, set_number, reps, logged_at) values ($1, 1, 5, '2026-12-08T22:10:00Z')`, [firstA.id])
+  const keep = await one(
+    `select se.id, (se.prescription->>'sets')::int + 1 as extra from session_exercises se join exercises e on e.id = se.exercise_id
+      where se.session_id = $1 and se.prescription ? 'sets' and e.feat_id is null and se.prescription->>'scheme' is null order by se.position limit 1`,
+    [b.id],
+  )
+  await db.query(`update session_exercises set skipped = true where session_id = $1 and id <> $2`, [b.id, keep.id])
+  await db.query(`update session_exercises set prescription = prescription || '{"added_sets": 1}' where id = $1`, [keep.id])
+  for (let n = 1; n < keep.extra; n += 1)
+    await db.query(`insert into sets (session_exercise_id, set_number, reps, logged_at) values ($1, $2, 5, $3)`, [keep.id, n, `2026-12-09T23:0${n}:00Z`])
+  // The added set isn't logged yet: still partial. Swipe it away and it's done.
+  await db.query(`update session_exercises set skipped_sets = $2 where id = $1`, [keep.id, [keep.extra]])
+  const n = await one(`select finish_open_days('2026-12-10') as n`)
+  assert.ok(n.n >= 2)
+  const sa = await one(`select status, started_at from sessions where id = $1`, [a.id])
+  assert.equal(sa.status, 'partial')
+  const sb = await one(`select status, started_at, completed_at from sessions where id = $1`, [b.id])
+  assert.equal(sb.status, 'done')
+  assert.equal(new Date(sb.started_at).toISOString(), '2026-12-09T23:01:00.000Z', 'times come from the sets')
+  const untouched = await one(`select count(*)::int as n from session_exercises where session_id = $1 and not skipped`, [a.id])
+  assert.equal(untouched.n, 1, 'exercises with nothing logged are skipped')
+  const logged = await one(`select count(*)::int as n from changes where author = 'app' and details->>'session_id' = $1`, [b.id])
+  assert.equal(logged.n, 1)
+  assert.equal((await one(`select finish_open_days('2026-12-10') as n`)).n, 0, 'running again finds nothing')
+})
+
 await test('two days can trade sessions, and trade back, without regeneration undoing it', async () => {
   // The same updates swapSessions (src/lib/api.ts) makes, in the same order.
   const swap = async (a, b) => {
@@ -306,7 +338,7 @@ await test('exercises name specific muscles from the reference tree', async () =
 })
 
 await test('views report sets and feat progress', async () => {
-  const logged = await one(`select count(*)::int as n from session_log where set_id is not null`)
+  const logged = await one(`select count(*)::int as n from session_log where set_id is not null and date < '2026-12-01'`)
   assert.equal(logged.n, 1)
   await db.query(`update feat_steps set achieved_on = '2026-10-20' where step_number = 1 and feat_id = (select id from feats where slug = 'front-lever')`)
   const fl = await one(`select steps_total::int, steps_done::int, current_step, current_step_description from feat_progress where slug = 'front-lever'`)
