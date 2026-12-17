@@ -103,8 +103,9 @@ async function finishLeftOpen(db: SupabaseClient, date: string, sessionId: strin
 
 /**
  * Days in the past week that were started, or have sets logged, but never finished
- * get finished. Runs once a day when the app has signal (SyncBanner), after anything
- * saved on the phone has been sent. Returns how many it finished.
+ * get finished, and days the database finished overnight get their training max
+ * moved. Runs once a day when the app has signal (SyncBanner), after anything saved
+ * on the phone has been sent. Returns how many days it handled.
  */
 export async function finishPastDays(db: SupabaseClient, today: string): Promise<number> {
   // Only the last week: older days left open are past logs, changed only when Wayson asks.
@@ -116,5 +117,13 @@ export async function finishPastDays(db: SupabaseClient, today: string): Promise
   const open = new Map<string, string>()
   for (const s of [...check<{ id: string; date: string }[]>(started), ...check<{ id: string; date: string }[]>(logged)]) open.set(s.id, s.date)
   for (const [id, date] of open) await finishLeftOpen(db, date, id)
-  return open.size
+  // Days the database finished overnight (finish_open_days) still need their training max moved.
+  const pending = check<{ id: string; affects_from: string; details: Record<string, unknown> }[]>(
+    await db.from('changes').select('id, affects_from, details').eq('author', 'app').eq('details->>tm_pending', 'true').gte('affects_from', since),
+  )
+  for (const c of pending) {
+    await applyTrainingMaxesLater(db, c.affects_from, String(c.details.session_id))
+    check(await db.from('changes').update({ details: { ...c.details, tm_pending: false } }).eq('id', c.id))
+  }
+  return open.size + pending.length
 }

@@ -50,10 +50,13 @@ export function SyncBanner() {
       void flush().then(() => prefetch(db))
     }
     const onOffline = () => setOnline(false)
+    // Coming back to the app (e.g. the next morning) catches up straight away.
+    const onVisible = () => document.visibilityState === 'visible' && void flush()
     window.addEventListener(QUEUE_EVENT, count)
     window.addEventListener(OUTBOX_EVENT, count)
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
+    document.addEventListener('visibilitychange', onVisible)
     void flush()
     // Keep the coming days saved for the gym, once the screen has settled.
     const warm = setTimeout(() => navigator.onLine && void prefetch(db), 3000)
@@ -63,6 +66,7 @@ export function SyncBanner() {
       window.removeEventListener(OUTBOX_EVENT, count)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
+      document.removeEventListener('visibilitychange', onVisible)
       clearTimeout(warm)
       clearInterval(id)
     }
