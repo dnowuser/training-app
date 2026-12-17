@@ -42,6 +42,8 @@ export interface Prescription {
   steps?: LadderStep[]
   /** Set by generate_sessions in deload weeks. */
   deload?: boolean
+  /** Sets added that day with "+ Add set": copies of the last work set. */
+  added_sets?: number
 }
 
 export interface Exercise {

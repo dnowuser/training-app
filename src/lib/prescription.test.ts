@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describePrescription, formatDuration, plannedSets, roundToPlate } from './prescription'
+import { describePrescription, formatDuration, plannedSets, roundToPlate, withAddedSet } from './prescription'
 import type { Prescription } from './types'
 
 const ladder: Prescription = {
@@ -47,6 +47,17 @@ describe('plannedSets', () => {
   it('treats jumps as one block of contacts and timed work as done/not done', () => {
     expect(plannedSets({ contacts: 8, contacts_max: 12 })).toHaveLength(1)
     expect(plannedSets({ minutes: 10 })).toEqual([])
+  })
+
+  it('adds sets as copies of the last work set', () => {
+    const p = withAddedSet(withAddedSet({ sets: 3, reps: 5, pct_tm: 75 })!)!
+    const sets = plannedSets(p, 300)
+    expect(sets).toHaveLength(5)
+    expect(sets[4]).toMatchObject({ setNumber: 5, reps: 5, loadLb: 225, isWarmup: false })
+    const ladderSets = plannedSets(withAddedSet(ladder)!, 300)
+    expect(ladderSets.at(-1)).toMatchObject({ setNumber: 8, pct: 96, reps: 1 })
+    expect(withAddedSet({ minutes: 10 })).toBeNull()
+    expect(describePrescription({ sets: 3, reps: 5, added_sets: 1 })).toBe('3 x 5 + 1 more')
   })
 })
 
