@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describePrescription, formatDuration, plannedSets, roundToPlate, withAddedSet } from './prescription'
+import { defaultBlock, defaultPrescription, describePrescription, formatDistance, formatDuration, plannedSets, roundToPlate, withAddedSet } from './prescription'
 import type { Prescription } from './types'
 
 const ladder: Prescription = {
@@ -88,5 +88,23 @@ describe('formatDuration', () => {
   it('formats minutes and seconds', () => {
     expect(formatDuration(90)).toBe('1:30')
     expect(formatDuration(1530)).toBe('25:30')
+  })
+})
+
+describe('formatDistance', () => {
+  it('shows runs in miles and short distances in meters', () => {
+    expect(formatDistance(40)).toBe('40 m')
+    expect(formatDistance(1609.344)).toBe('1 mi')
+    expect(formatDistance(5000)).toBe('3.11 mi')
+  })
+})
+
+describe('adding an exercise to a day', () => {
+  it('starts from a prescription that fits how it is logged', () => {
+    expect(plannedSets(defaultPrescription('load_reps'))).toHaveLength(3)
+    expect(plannedSets(defaultPrescription('contacts'))).toHaveLength(1)
+    expect(defaultPrescription('duration')).toEqual({ minutes: 10 })
+    expect(defaultBlock('running')).toBe('conditioning')
+    expect(defaultBlock('lifting')).toBe('accessory')
   })
 })

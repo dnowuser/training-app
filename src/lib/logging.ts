@@ -1,4 +1,4 @@
-import { formatDuration, type PlannedSet } from './prescription'
+import { formatDistance, formatDuration, METERS_PER_MILE, type PlannedSet } from './prescription'
 import type { FeatStep, LoggedSet, Measure, Prescription } from './types'
 
 /** The numbers you can log for a set. Which ones the app asks for depends on the exercise's measure. */
@@ -103,7 +103,7 @@ export function describeTarget(s: PlannedSet): string {
   else if (s.pct !== undefined) parts.push(`${s.pct}%`)
   if (s.reps !== undefined) parts.push(`${parts.length ? '× ' : ''}${range(s.reps, s.repsMax)}${parts.length ? '' : ' reps'}`)
   if (s.seconds !== undefined) parts.push(`${range(s.seconds, s.secondsMax)} s`)
-  if (s.distanceM !== undefined) parts.push(`${s.distanceM} m`)
+  if (s.distanceM !== undefined) parts.push(formatDistance(s.distanceM))
   if (s.targetSeconds !== undefined) parts.push(`in ${formatDuration(s.targetSeconds)}`)
   return parts.length ? parts.join(' ') + side : 'Set'
 }
@@ -117,7 +117,7 @@ export function describeLogged(s: Pick<LoggedSet, 'reps' | 'load_lb' | 'seconds'
   if (s.contacts != null) parts.push(`${s.contacts} contacts`)
   if (load !== null) parts.push(`${load} lb`)
   if (s.reps != null) parts.push(load !== null ? `× ${s.reps}` : `${s.reps} reps`)
-  if (distance !== null) parts.push(`${distance} m`)
+  if (distance !== null) parts.push(formatDistance(distance))
   if (seconds !== null) {
     parts.push(distance !== null || seconds >= 120 ? formatDuration(seconds) : `${seconds} s`)
   }
@@ -126,7 +126,7 @@ export function describeLogged(s: Pick<LoggedSet, 'reps' | 'load_lb' | 'seconds'
   return parts.join(' ') || 'Done'
 }
 
-export const METERS_PER_MILE = 1609.344
+export { METERS_PER_MILE }
 
 /** Seconds per mile for a run, or null without both distance and time. */
 export function pacePerMile(distanceM: number, seconds: number): number | null {

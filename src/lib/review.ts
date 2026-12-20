@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { check } from './api'
 import { loadCalendar, summarize, type CalendarDay } from './calendar'
 import { addDays, formatDay } from './dates'
+import { formatDistance } from './prescription'
 
 export interface ReviewSet {
   date: string
@@ -55,7 +56,7 @@ export function describeSet(s: Pick<ReviewSet, 'reps' | 'load_lb' | 'seconds' | 
     [
       s.load_lb !== null ? `${Number(s.load_lb)} lb` : '',
       s.reps !== null ? `× ${s.reps}` : '',
-      s.distance_m !== null ? `${Number(s.distance_m)} m` : '',
+      s.distance_m !== null ? formatDistance(Number(s.distance_m)) : '',
       s.seconds !== null ? `${Number(s.seconds)} s` : '',
       s.contacts !== null ? `${s.contacts} contacts` : '',
     ]
