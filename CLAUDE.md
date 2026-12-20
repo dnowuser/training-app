@@ -94,6 +94,8 @@ Heavy lifts use `{"scheme": "ladder", "warmups": [{"pct": 33, "reps": 10}, {"pct
 
 These apply to every Claude, whether in a coding session or in chat through the Supabase connector:
 
+0. Call `execute_sql` at most once per request. Wayson approves each call, so look things up from the code and this file first, then put every read, write, `changes` row, `note_status` row and the final check into that one call: let each statement find its rows itself (`update ... from ... where slug = ...`, `insert ... select`) instead of looking up ids in an earlier call, and end with one `select json_build_object(...)` that shows the result. A schema change also needs `apply_migration`; that's the only other call.
+
 1. Never edit or delete past logs (sessions before today, any `sets` row) unless Wayson explicitly asks for that specific correction.
 2. Lasting change → edit `template_slots`/`template_items`, then `select regenerate_sessions(<today>, <end of generated range>)`. One-off change → edit that session's `session_exercises` and set `sessions.customized = true`.
 3. Write one `changes` row for every edit: `author = 'claude'`, a one-line `summary`, the `reason`, and `affects_from`.
