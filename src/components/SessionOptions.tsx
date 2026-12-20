@@ -1,23 +1,18 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { addSessionExercise, listExercises, moveSession, updateSessionNotes, type DayExercise, type DaySession } from '../lib/api'
+import { moveSession, updateSessionNotes, type DaySession } from '../lib/api'
 import { supabase } from '../lib/supabase'
-import type { Block, Exercise } from '../lib/types'
 import { MediaGallery } from './MediaGallery'
-import { PrescriptionForm } from './PrescriptionForm'
 
-const BLOCKS: Block[] = ['warmup', 'skill', 'power', 'strength', 'conditioning', 'accessory', 'mobility']
 const field = 'h-11 w-full rounded-lg border border-neutral-300 bg-white px-3 dark:border-neutral-700 dark:bg-neutral-900'
 
-/** Notes, photos, moving the day and adding an exercise. Every edit is one-off for this session. */
+/** Notes, photos and moving the day. Every edit is one-off for this session. */
 export function SessionOptions({
   session,
-  items,
   onChanged,
   onError,
 }: {
   session: DaySession
-  items: DayExercise[]
   onChanged: () => void
   onError: (message: string) => void
 }) {
@@ -25,8 +20,6 @@ export function SessionOptions({
   const navigate = useNavigate()
   const [notes, setNotes] = useState(session.notes ?? '')
   const [moveTo, setMoveTo] = useState(session.date)
-  const [library, setLibrary] = useState<Exercise[] | null>(null)
-  const [adding, setAdding] = useState<{ exerciseId: string; block: Block } | null>(null)
   const report = (e: unknown) => onError(e instanceof Error ? e.message : String(e))
 
   async function saveNotes() {
@@ -48,34 +41,11 @@ export function SessionOptions({
     }
   }
 
-  async function startAdding() {
-    try {
-      const list = library ?? (await listExercises(db))
-      setLibrary(list)
-      setAdding({ exerciseId: list[0]?.id ?? '', block: 'accessory' })
-    } catch (e) {
-      report(e)
-    }
-  }
-
-  async function add(prescription: DayExercise['prescription']) {
-    const exercise = library?.find((e) => e.id === adding?.exerciseId)
-    if (!exercise || !adding) return
-    try {
-      const position = Math.max(0, ...items.map((i) => i.position)) + 1
-      await addSessionExercise(db, session, exercise, adding.block, prescription, position)
-      setAdding(null)
-      onChanged()
-    } catch (e) {
-      report(e)
-    }
-  }
-
   const hasSets = session.status !== 'planned'
 
   return (
     <details className="mt-6 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
-      <summary className="cursor-pointer font-medium">Notes, photos and changes</summary>
+      <summary className="cursor-pointer font-medium">Notes, photos and moving the day</summary>
       <div className="mt-4 space-y-6">
         <div>
           <label className="block text-sm font-semibold" htmlFor={`notes-${session.id}`}>
@@ -96,42 +66,6 @@ export function SessionOptions({
         </div>
 
         <MediaGallery filter={{ session_id: session.id }} takenOn={session.date} />
-
-        <div>
-          <h3 className="text-sm font-semibold">Add an exercise to this day</h3>
-          {!adding ? (
-            <button type="button" onClick={() => void startAdding()} className="mt-1 text-sm underline">
-              Choose an exercise
-            </button>
-          ) : (
-            <div className="mt-2 space-y-2">
-              <select
-                className={field}
-                value={adding.exerciseId}
-                onChange={(e) => setAdding({ ...adding, exerciseId: e.target.value })}
-              >
-                {library?.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name}
-                  </option>
-                ))}
-              </select>
-              <select className={field} value={adding.block} onChange={(e) => setAdding({ ...adding, block: e.target.value as Block })}>
-                {BLOCKS.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-              <PrescriptionForm
-                initial={{ sets: 3, reps: 10 }}
-                saveLabel="Add"
-                onCancel={() => setAdding(null)}
-                onSave={(p) => void add(p)}
-              />
-            </div>
-          )}
-        </div>
 
         <div>
           <h3 className="text-sm font-semibold">Move this session</h3>

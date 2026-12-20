@@ -1,4 +1,12 @@
-import type { Prescription } from './types'
+import type { Area, Block, Measure, Prescription } from './types'
+
+export const METERS_PER_MILE = 1609.344
+
+/** Runs read in miles (Wayson's preference); short distances like sprints stay in meters. */
+export function formatDistance(meters: number): string {
+  if (meters < 800) return `${meters} m`
+  return `${Math.round((meters / METERS_PER_MILE) * 100) / 100} mi`
+}
 
 /** Round to the nearest loadable weight (5 lb with standard plates). */
 export function roundToPlate(lb: number, increment = 5): number {
@@ -116,7 +124,7 @@ export function describePrescription(p: Prescription, trainingMax?: number): str
         : p.seconds !== undefined
           ? range(p.seconds, p.seconds_max, ' s')
           : p.distance_m !== undefined
-            ? `${p.distance_m} m`
+            ? formatDistance(p.distance_m)
             : ''
     main = work ? `${sets} x ${work}` : `${sets} sets`
   }
@@ -133,4 +141,29 @@ export function describePrescription(p: Prescription, trainingMax?: number): str
   if (p.rest_s) parts.push(`${formatRest(p.rest_s)} rest`)
   if (p.deload) parts.push('deload')
   return parts.filter(Boolean).join(' · ')
+}
+
+/** A starting prescription for an exercise added to a day that has none in the weekly plan. */
+export function defaultPrescription(measure: Measure): Prescription {
+  switch (measure) {
+    case 'load_reps':
+      return { sets: 3, reps: 8, reps_max: 12, rest_s: 90 }
+    case 'reps':
+      return { sets: 3, reps: 10, reps_max: 15, rest_s: 60 }
+    case 'hold':
+      return { sets: 3, seconds: 30, rest_s: 60 }
+    case 'duration':
+      return { minutes: 10 }
+    case 'distance':
+      return { minutes: 30 }
+    case 'load_distance':
+      return { sets: 3, distance_m: 30, rest_s: 90 }
+    case 'contacts':
+      return { contacts: 20 }
+  }
+}
+
+/** Where an added exercise goes when the weekly plan doesn't say. */
+export function defaultBlock(area: Area): Block {
+  return area === 'running' ? 'conditioning' : area === 'jumping' ? 'power' : area === 'mobility' ? 'mobility' : 'accessory'
 }

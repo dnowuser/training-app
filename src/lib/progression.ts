@@ -1,4 +1,4 @@
-import type { PlannedSet } from './prescription'
+import { formatDistance, type PlannedSet } from './prescription'
 import type { Prescription } from './types'
 
 /** A set from an earlier session, as the progression rules need it. */
@@ -114,7 +114,7 @@ export function describeLastTime(session: PastSession): string {
     if (!sameLoad && s.load_lb != null) parts.push(`${Number(s.load_lb)} lb`)
     if (s.reps != null) parts.push(sameLoad || s.load_lb == null ? `${s.reps}` : `× ${s.reps}`)
     if (s.seconds != null) parts.push(`${Number(s.seconds)} s`)
-    if (s.distance_m != null && s.seconds == null) parts.push(`${Number(s.distance_m)} m`)
+    if (s.distance_m != null && s.seconds == null) parts.push(formatDistance(Number(s.distance_m)))
     return parts.join(' ') || '✓'
   })
   const head = sameLoad ? `${Number(work[0].load_lb)} lb × ` : ''

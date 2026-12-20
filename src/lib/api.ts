@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { addDays } from './dates'
 import { latestTrainingMaxes, type SetValues } from './logging'
+import { defaultBlock, defaultPrescription } from './prescription'
 import { groupHistory, type PastSession, type PastSet } from './progression'
 import type { Exercise, FeatRef, FeatStep, LoggedSet, Session, SessionExercise } from './types'
 
@@ -442,6 +443,20 @@ export async function addSessionExercise(
     summary: `Added ${exercise.name} to ${session.name} on ${session.date}`,
     affects_from: session.date,
   })
+}
+
+/**
+ * Add an exercise at the end of a day. It takes the block and prescription it has in
+ * the weekly plan, if any, or a starting one for how it's logged.
+ */
+export async function addExerciseToDay(db: SupabaseClient, session: Session, exercise: Exercise, items: DayExercise[]): Promise<void> {
+  const planned = check<Pick<SessionExercise, 'block' | 'prescription'>[]>(
+    await db.from('template_items').select('block, prescription').eq('exercise_id', exercise.id).limit(1),
+  )[0]
+  const prescription = planned ? { ...planned.prescription } : defaultPrescription(exercise.measure)
+  delete prescription.deload
+  const position = Math.max(0, ...items.map((i) => i.position)) + 1
+  await addSessionExercise(db, session, exercise, planned?.block ?? defaultBlock(exercise.area), prescription, position)
 }
 
 /** Only for an exercise with no logged sets; the database refuses otherwise. */

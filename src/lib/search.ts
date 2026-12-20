@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { check } from './api'
 import { localISODate } from './dates'
+import { formatDistance } from './prescription'
 
 export interface SearchResult {
   kind: 'day' | 'set' | 'session' | 'feat' | 'milestone' | 'media' | 'change' | 'exercise'
@@ -78,7 +79,7 @@ export async function search(db: SupabaseClient, raw: string): Promise<SearchRes
     const what = [
       s.load_lb !== null ? `${s.load_lb} lb` : '',
       s.reps !== null ? `× ${s.reps}` : '',
-      s.distance_m !== null ? `${s.distance_m} m` : '',
+      s.distance_m !== null ? formatDistance(Number(s.distance_m)) : '',
       s.seconds !== null ? `${s.seconds} s` : '',
     ]
       .filter(Boolean)

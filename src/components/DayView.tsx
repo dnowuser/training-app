@@ -16,6 +16,7 @@ import {
   updateSession,
   updateSessionExercise,
   updateSessionNotes,
+  addExerciseToDay,
   listExercises,
   swapSessionExercise,
   resetSession,
@@ -39,6 +40,7 @@ import {
   FIELD_LABELS,
   FIELD_STEP,
   hitTarget,
+  METERS_PER_MILE,
   isTimedBlock,
   MEASURE_FIELDS,
   needsInput,
@@ -69,7 +71,7 @@ import { dequeue, enqueue, isNetworkError, pendingSet, QUEUE_EVENT, queuedAsLogg
 import { supabase } from '../lib/supabase'
 import { PrescriptionForm } from './PrescriptionForm'
 import { searchSwaps, swapOptions } from '../lib/swap'
-import { createExerciseLike } from '../lib/plan'
+import { createExercise, createExerciseLike } from '../lib/plan'
 import { AnatomyMap } from './AnatomyMap'
 import { MuscleDiagram } from './MuscleDiagram'
 import { sectionsOf } from '../lib/sections'
@@ -875,6 +877,8 @@ function SessionView({
         ))}
       </div>
 
+      <AddExercise session={session} items={items} onAdded={reload} />
+
       {tmNotes.length > 0 && (
         <div className="mt-6 rounded-2xl border border-emerald-500/40 bg-emerald-500/5 p-4 text-sm">
           <p className="font-semibold">Next session's loads</p>
@@ -896,7 +900,7 @@ function SessionView({
         </button>
       )}
 
-      <SessionOptions session={session} items={items} onChanged={reload} onError={(m) => onError(m)} />
+      <SessionOptions session={session} onChanged={reload} onError={(m) => onError(m)} />
     </>
   )
 }
@@ -1473,6 +1477,13 @@ function RpeChips({ value, onPick }: { value: number | null; onPick: (rpe: numbe
 const usesClock = (measure: DayExercise['exercise']['measure'], f: SetField) =>
   f === 'seconds' && (measure === 'distance' || measure === 'duration')
 
+const MILE_PICKS = [
+  { label: '1 mi', m: METERS_PER_MILE },
+  { label: '2 mi', m: 2 * METERS_PER_MILE },
+  { label: '3 mi', m: 3 * METERS_PER_MILE },
+  { label: '5 km', m: 5000 },
+]
+
 const DISTANCE_PICKS = [
   { label: '400 m', m: 400 },
   { label: '1 km', m: 1000 },
@@ -1506,16 +1517,17 @@ function QuickRow({
   onLog: (values: SetValues, rpe: number | null) => void
 }) {
   const fields = MEASURE_FIELDS[measure]
+  const [miles] = useState(() => inMiles(measure, initial.distance_m))
   const [text, setText] = useState<Record<SetField, string>>(() => {
     const out = {} as Record<SetField, string>
-    for (const f of fields) out[f] = showField(measure, f, initial[f])
+    for (const f of fields) out[f] = showField(measure, f, initial[f], miles)
     return out
   })
   const [rpe, setRpe] = useState('')
   function log() {
     const values: SetValues = {}
     for (const f of fields) {
-      const v = readField(measure, f, text[f])
+      const v = readField(measure, f, text[f], miles)
       if (v !== undefined) values[f] = v
     }
     onLog(values, rpe ? Number(rpe) : null)
@@ -1534,10 +1546,10 @@ function QuickRow({
               value={text[f]}
               placeholder={usesClock(measure, f) ? 'm:ss' : ''}
               onChange={(e) => setText((t) => ({ ...t, [f]: e.target.value }))}
-              aria-label={`Set ${number} ${usesClock(measure, f) ? 'time' : FIELD_LABELS[f]}`}
+              aria-label={`Set ${number} ${fieldLabel(measure, f, miles)}`}
               className="h-11 w-full rounded-lg border border-neutral-300 bg-white text-center text-lg font-semibold tabular-nums dark:border-neutral-700 dark:bg-neutral-900"
             />
-            <span className="text-[10px] text-neutral-500">{usesClock(measure, f) ? 'time' : FIELD_LABELS[f]}</span>
+            <span className="text-[10px] text-neutral-500">{fieldLabel(measure, f, miles)}</span>
           </label>
         ))}
         {asksRpe && (
@@ -1571,13 +1583,27 @@ function QuickRow({
   )
 }
 
-const showField = (measure: DayExercise['exercise']['measure'], f: SetField, v: number | undefined) =>
-  v === undefined ? '' : usesClock(measure, f) && v >= 60 ? formatDuration(v) : String(v)
+/** Runs are typed in miles (stored in meters); sprints and other short distances stay in meters. */
+const inMiles = (measure: DayExercise['exercise']['measure'], meters: number | undefined) =>
+  measure === 'distance' && (meters === undefined || meters >= 800)
 
-function readField(measure: DayExercise['exercise']['measure'], f: SetField, t: string): number | undefined {
+const fieldLabel = (measure: DayExercise['exercise']['measure'], f: SetField, miles: boolean) =>
+  usesClock(measure, f) ? 'time' : f === 'distance_m' && miles ? 'mi' : FIELD_LABELS[f]
+
+const showField = (measure: DayExercise['exercise']['measure'], f: SetField, v: number | undefined, miles = false) =>
+  v === undefined
+    ? ''
+    : usesClock(measure, f) && v >= 60
+      ? formatDuration(v)
+      : f === 'distance_m' && miles
+        ? String(Math.round((v / METERS_PER_MILE) * 100) / 100)
+        : String(v)
+
+function readField(measure: DayExercise['exercise']['measure'], f: SetField, t: string, miles = false): number | undefined {
   if (t.trim() === '') return undefined
   const n = usesClock(measure, f) ? parseTime(t) : Number(t)
-  return n !== null && Number.isFinite(n) ? n : undefined
+  if (n === null || !Number.isFinite(n)) return undefined
+  return f === 'distance_m' && miles ? Math.round(n * METERS_PER_MILE * 10) / 10 : n
 }
 
 function SetEditor({
@@ -1605,13 +1631,11 @@ function SetEditor({
   active?: { number: string; target: string; isNext: boolean }
 }) {
   const fields = MEASURE_FIELDS[measure]
-  const show = (f: SetField, v: number | undefined) =>
-    v === undefined ? '' : usesClock(measure, f) && v >= 60 ? formatDuration(v) : String(v)
-  const read = (f: SetField, t: string): number | undefined => {
-    if (t.trim() === '') return undefined
-    const n = usesClock(measure, f) ? parseTime(t) : Number(t)
-    return n !== null && Number.isFinite(n) ? n : undefined
-  }
+  const [miles] = useState(() => inMiles(measure, initial.distance_m))
+  const show = (f: SetField, v: number | undefined) => showField(measure, f, v, miles)
+  const read = (f: SetField, t: string): number | undefined => readField(measure, f, t, miles)
+  // A quarter mile a tap for runs.
+  const step = (f: SetField) => (f === 'distance_m' && miles ? METERS_PER_MILE / 4 : FIELD_STEP[f])
   const [text, setText] = useState<Record<SetField, string>>(() => {
     const out = {} as Record<SetField, string>
     for (const f of fields) out[f] = show(f, initial[f])
@@ -1668,9 +1692,9 @@ function SetEditor({
         <div key={f} className="mb-2 flex items-center gap-2">
           <button
             type="button"
-            onClick={() => bump(f, -FIELD_STEP[f])}
+            onClick={() => bump(f, -step(f))}
             className="h-12 w-12 shrink-0 rounded-xl bg-white text-2xl dark:bg-neutral-900"
-            aria-label={`Less ${FIELD_LABELS[f]}`}
+            aria-label={`Less ${fieldLabel(measure, f, miles)}`}
           >
             −
           </button>
@@ -1680,15 +1704,15 @@ function SetEditor({
             value={text[f]}
             placeholder={usesClock(measure, f) ? 'm:ss' : ''}
             onChange={(e) => setText((t) => ({ ...t, [f]: e.target.value }))}
-            aria-label={usesClock(measure, f) ? 'time' : FIELD_LABELS[f]}
+            aria-label={fieldLabel(measure, f, miles)}
             className="h-12 min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white text-center text-xl font-semibold tabular-nums dark:border-neutral-700 dark:bg-neutral-900"
           />
-          <span className="w-16 shrink-0 text-sm text-neutral-500">{usesClock(measure, f) ? 'time' : FIELD_LABELS[f]}</span>
+          <span className="w-16 shrink-0 text-sm text-neutral-500">{fieldLabel(measure, f, miles)}</span>
           <button
             type="button"
-            onClick={() => bump(f, FIELD_STEP[f])}
+            onClick={() => bump(f, step(f))}
             className="h-12 w-12 shrink-0 rounded-xl bg-white text-2xl dark:bg-neutral-900"
-            aria-label={`More ${FIELD_LABELS[f]}`}
+            aria-label={`More ${fieldLabel(measure, f, miles)}`}
           >
             +
           </button>
@@ -1697,11 +1721,11 @@ function SetEditor({
       {measure === 'distance' && (
         <div className="mb-2 space-y-2">
           <div className="flex gap-1">
-            {DISTANCE_PICKS.map((d) => (
+            {(miles ? MILE_PICKS : DISTANCE_PICKS).map((d) => (
               <button
                 key={d.label}
                 type="button"
-                onClick={() => setText((t) => ({ ...t, distance_m: String(d.m) }))}
+                onClick={() => setText((t) => ({ ...t, distance_m: show('distance_m', d.m) }))}
                 className="h-9 flex-1 rounded-lg border border-neutral-300 bg-white text-sm dark:border-neutral-700 dark:bg-neutral-900"
               >
                 {d.label}
@@ -1953,6 +1977,105 @@ function SwapPanel({
         </button>
       )}
       {addError && <p className="mt-2 text-sm text-red-600">{addError}</p>}
+    </EditPanel>
+  )
+}
+
+/** "+ Add exercise" at the bottom of a day: search the library, tap one, it's added at the end. Needs signal. */
+function AddExercise({ session, items, onAdded }: { session: Session; items: DayExercise[]; onAdded: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [library, setLibrary] = useState<Exercise[] | null>(null)
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const fail = (e: unknown) => setError(isNetworkError(e) ? 'Adding an exercise needs signal.' : e instanceof Error ? e.message : String(e))
+  useEffect(() => {
+    if (open && !library) listExercises(supabase!).then(setLibrary, fail)
+  }, [open, library])
+  const q = query.trim().toLowerCase()
+  const onDay = new Set(items.map((i) => i.exercise_id))
+  const matches = (library ?? [])
+    .filter((e) => !onDay.has(e.id) && (!q || e.name.toLowerCase().includes(q)))
+    .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name))
+    .slice(0, 30)
+  async function add(exercise: Exercise | string) {
+    setBusy(true)
+    setError(null)
+    try {
+      const ex =
+        typeof exercise === 'string'
+          ? await createExercise(supabase!, {
+              name: exercise.trim().replace(/^./, (c) => c.toUpperCase()),
+              area: 'accessory',
+              measure: 'load_reps',
+              cues: 'Your own exercise. Log weight and reps; ask Claude to write how to do it.',
+            })
+          : exercise
+      await addExerciseToDay(supabase!, session, ex, items)
+      setOpen(false)
+      setQuery('')
+      onAdded()
+    } catch (e) {
+      fail(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-4 h-12 w-full rounded-2xl border-2 border-dashed border-neutral-300 font-medium text-neutral-600 active:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:active:bg-neutral-800"
+      >
+        + Add exercise
+      </button>
+    )
+  return (
+    <EditPanel name="add-exercise" title="Add an exercise" onClose={() => setOpen(false)}>
+      <input
+        type="search"
+        autoFocus
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search your exercises"
+        aria-label="Search your exercises"
+        className="h-11 w-full rounded-xl border border-neutral-300 bg-white px-3 dark:border-neutral-700 dark:bg-neutral-900"
+      />
+      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      {!library ? (
+        !error && <p className="mt-3 text-sm text-neutral-500">Loading exercises…</p>
+      ) : (
+        <ul className="mt-3 max-h-80 space-y-2 overflow-y-auto">
+          {q && !library.some((e) => e.name.toLowerCase() === q) && (
+            <li>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void add(query)}
+                className="w-full rounded-xl border-2 border-dashed border-emerald-600 px-3 py-3 text-left font-medium text-emerald-700 disabled:opacity-50 dark:text-emerald-400"
+              >
+                + Add “{query.trim()}” as a new exercise
+              </button>
+            </li>
+          )}
+          {matches.map((e) => (
+            <li key={e.id}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void add(e)}
+                className="w-full rounded-xl bg-white px-3 py-3 text-left active:bg-neutral-100 disabled:opacity-50 dark:bg-neutral-900 dark:active:bg-neutral-800"
+              >
+                <span className="block font-medium">{e.name}</span>
+                {(e.muscle_detail ?? []).length > 0 && (
+                  <span className="block text-xs text-neutral-500">Works {(e.muscle_detail ?? []).slice(0, 3).join(', ')}</span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </EditPanel>
   )
 }
