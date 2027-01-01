@@ -52,13 +52,10 @@ import {
   type SetValues,
 } from '../lib/logging'
 import { formatDay, localISODate } from '../lib/dates'
-import { exerciseLevels } from '../lib/muscles'
-import { exerciseFills } from '../lib/overview'
 import { markStep } from '../lib/feats'
 import { describePrescription, formatDuration, plannedSets, withAddedSet, type PlannedSet } from '../lib/prescription'
 import { parseTime } from '../lib/progress'
 import {
-  describeLastTime,
   nextLoad,
   readyToMoveUp,
   RPE_OPTIONS,
@@ -72,8 +69,7 @@ import { supabase } from '../lib/supabase'
 import { PrescriptionForm } from './PrescriptionForm'
 import { searchSwaps, swapOptions } from '../lib/swap'
 import { createExercise, createExerciseLike } from '../lib/plan'
-import { AnatomyMap } from './AnatomyMap'
-import { MuscleDiagram } from './MuscleDiagram'
+import { HistorySheet } from './PastSessions'
 import { sectionsOf } from '../lib/sections'
 import { SessionOptions } from './SessionOptions'
 import type { Block, Exercise, FeatRef, LoggedSet, Session } from '../lib/types'
@@ -710,7 +706,6 @@ function SessionView({
         onSave={(row, values, note, rpe) => void save(item, row, values, note, rpe)}
         onRpe={(set, rpe) => void setRpe(set, rpe)}
         history={day.history[item.exercise.slug] ?? []}
-        feats={day.exerciseFeats[item.exercise_id] ?? []}
         onDelete={(set) => void remove(set)}
         onUncheck={(set) => void remove(set, false)}
         onSkip={() => void toggleSkip(item)}
@@ -988,7 +983,6 @@ function ExerciseCard({
   onAdvanced,
   onRpe,
   history,
-  feats,
 }: {
   item: DayExercise
   rows: Row[]
@@ -1001,7 +995,6 @@ function ExerciseCard({
   onSave: (row: Row, values: SetValues, note: string, rpe: number | null) => void
   onRpe: (set: LoggedSet, rpe: number) => void
   history: PastSession[]
-  feats: FeatRef[]
   onDelete: (set: LoggedSet) => void
   onUncheck: (set: LoggedSet) => void
   onSkip: () => void
@@ -1019,9 +1012,8 @@ function ExerciseCard({
   onAdvanced: () => void
 }) {
   const p = item.prescription
-  const [showMuscles, setShowMuscles] = useState(false)
-  // Only the sets show by default: how-to, muscles and last time sit behind ⓘ, the note box behind ✎, Skip/Swap/Edit behind ⋯.
-  const [showInfo, setShowInfo] = useState(false)
+  // Only the sets show by default: past sessions and the how-to open in a sheet from the clock, the note box behind ✎, Skip/Swap/Edit behind ⋯.
+  const [showHistory, setShowHistory] = useState(false)
   const [showNote, setShowNote] = useState(false)
   const [showActions, setShowActions] = useState(false)
   // Drop every week takes two taps.
@@ -1093,7 +1085,7 @@ function ExerciseCard({
           {usesTm && <TmChip name={item.exercise.name} tm={tm} onSave={onChangeTm} />}
         </div>
         <div className="-mt-1 -mr-2 flex shrink-0">
-          <CardIcon label={`How to do ${item.exercise.name}`} pressed={showInfo} onClick={() => setShowInfo(!showInfo)} d={ICON_INFO} />
+          <CardIcon label={`Last sessions of ${item.exercise.name}`} pressed={showHistory} onClick={() => setShowHistory(true)} d={ICON_HISTORY} />
           <CardIcon label={`Note about ${item.exercise.name}`} pressed={showNote} onClick={() => setShowNote(!showNote)} d={ICON_NOTE} />
           <CardIcon
             label={`More options for ${item.exercise.name}`}
@@ -1125,50 +1117,10 @@ function ExerciseCard({
       {confirmDrop && (
         <p className="mt-1 text-xs text-neutral-500">Tap again to take {item.exercise.name} out of every week. Claude can bring it back.</p>
       )}
+      {showHistory && <HistorySheet exercise={item.exercise} history={history} onClose={() => setShowHistory(false)} />}
       {!collapsed && (
         <>
       {item.notes && <p className="mt-1 text-sm">{item.notes}</p>}
-      {showInfo && (
-        <div className="mt-2 space-y-2">
-      {(item.exercise.muscles?.length > 0 || feats.length > 0) && (
-        <p className="text-xs leading-relaxed">
-          {item.exercise.muscles?.length > 0 && (
-            <button type="button" onClick={() => setShowMuscles(!showMuscles)} className="text-left text-neutral-500">
-              Works {item.exercise.muscles.join(', ')} <span className="underline">{showMuscles ? 'hide' : 'see muscles'}</span>
-            </button>
-          )}
-          {feats.length > 0 && (
-            <span className="block">
-              <span className="text-neutral-500">Builds </span>
-              {feats.map((f, i) => (
-                <span key={f.id}>
-                  {i > 0 && ', '}
-                  <Link to={`/feats/${f.slug}`} className="text-violet-700 underline dark:text-violet-300">
-                    {f.name}
-                  </Link>
-                </span>
-              ))}
-            </span>
-          )}
-        </p>
-      )}
-      {showMuscles &&
-        (item.exercise.muscle_detail?.length ? (
-          <AnatomyMap fills={exerciseFills(item.exercise.muscle_detail)} label={`Muscles ${item.exercise.name} works`} className="mx-auto mt-2 w-full max-w-xs" />
-        ) : (
-          <MuscleDiagram level={exerciseLevels(item.exercise.muscles)} label={`Muscles ${item.exercise.name} works`} className="mx-auto mt-2 w-full max-w-[16rem]" />
-        ))}
-      {item.exercise.cues && <p className="text-sm text-neutral-600 dark:text-neutral-300">{item.exercise.cues}</p>}
-      <Link to={`/exercises/${item.exercise.slug}`} className="inline-block text-xs text-neutral-500 underline">
-        More about {item.exercise.name.toLowerCase()}
-      </Link>
-      {last && (
-        <p className="text-sm">
-          <span className="text-neutral-500">Last time ({formatShort(last.date)}):</span> {describeLastTime(last)}
-        </p>
-      )}
-        </div>
-      )}
       {suggestion && (
         <p className="mt-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
           Today: {suggestion.load} lb · {suggestion.note}
@@ -1295,12 +1247,6 @@ function ExerciseCard({
       {(showNote || notes.length > 0) && <NoteBar name={item.exercise.name} notes={notes} onNote={onNote} open={showNote} onSaved={() => setShowNote(false)} />}
     </article>
   )
-}
-
-/** "Oct 13" */
-function formatShort(isoDate: string): string {
-  const [y, m, d] = isoDate.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
 /** A timed block logs its length as seconds where the measure takes seconds. */
@@ -2080,7 +2026,7 @@ function AddExercise({ session, items, onAdded }: { session: Session; items: Day
   )
 }
 
-const ICON_INFO = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01'
+const ICON_HISTORY = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2'
 const ICON_NOTE = 'M5 5h14v10H10l-4 4v-4H5zM8.5 9h7M8.5 12h4'
 const ICON_MORE = 'M5 12h.01M12 12h.01M19 12h.01'
 
