@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { plannedSets } from './prescription'
-import { describeLastTime, groupHistory, nextLoad, readyToMoveUp, topPlannedSet, trainingMaxUpdate, type PastSet } from './progression'
+import { describeSets, groupHistory, nextLoad, readyToMoveUp, topPlannedSet, trainingMaxUpdate, type PastSet } from './progression'
 
 const set = (patch: Partial<PastSet>): PastSet => ({
   set_number: 1,
@@ -58,12 +58,24 @@ describe('accessory progression', () => {
       date: '2026-10-13',
       sets: [set({ reps: 15, load_lb: 25 }), set({ set_number: 2, reps: 14, load_lb: 25, rpe: 8.5 })],
     }
-    expect(describeLastTime(last)).toBe('25 lb × 15, 14 · RPE 8.5')
+    expect(describeSets(last)).toEqual(['25 × 15', '25 × 14 @8.5'])
   })
 
   it('shows a timed block without load or reps', () => {
     const last = { date: '2026-10-11', sets: [{ ...set({}), seconds: 180, load_lb: undefined, reps: undefined } as unknown as PastSet] }
-    expect(describeLastTime(last)).toBe('180 s')
+    expect(describeSets(last)).toEqual(['3:00'])
+  })
+})
+
+describe('describeSets', () => {
+  it('lists every work set with its RPE and leaves warm-ups out', () => {
+    const sets = [set({ is_warmup: true, load_lb: 80, reps: 10 }), set({ load_lb: 185, reps: 5, rpe: 8.5 }), set({ load_lb: 200, reps: 3 })]
+    expect(describeSets({ date: '2026-12-22', sets })).toEqual(['185 × 5 @8.5', '200 × 3'])
+  })
+
+  it('handles assisted, bodyweight, timed and distance sets', () => {
+    const sets = [set({ load_lb: -160, reps: 8 }), set({ reps: 12 }), set({ seconds: 60 }), set({ distance_m: 5000, seconds: 1500 }), set({})]
+    expect(describeSets({ date: '2026-12-22', sets })).toEqual(['-160 × 8', '12', '60 s', '3.11 mi 25:00', '✓'])
   })
 })
 

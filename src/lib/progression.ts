@@ -103,24 +103,24 @@ export function topPlannedSet(planned: PlannedSet[]): PlannedSet | undefined {
   return work.find((s) => s.pct === top)
 }
 
-/** "25 lb × 15, 15, 14 · RPE 8" for the work sets of a past session. */
-export function describeLastTime(session: PastSession): string {
-  const work = session.sets.filter((s) => !s.is_warmup)
-  if (!work.length) return 'done'
-  const loads = new Set(work.map((s) => s.load_lb))
-  const sameLoad = loads.size === 1 && work[0].load_lb != null
-  const each = work.map((s) => {
-    const parts: string[] = []
-    if (!sameLoad && s.load_lb != null) parts.push(`${Number(s.load_lb)} lb`)
-    if (s.reps != null) parts.push(sameLoad || s.load_lb == null ? `${s.reps}` : `× ${s.reps}`)
-    if (s.seconds != null) parts.push(`${Number(s.seconds)} s`)
-    if (s.distance_m != null && s.seconds == null) parts.push(formatDistance(Number(s.distance_m)))
-    return parts.join(' ') || '✓'
-  })
-  const head = sameLoad ? `${Number(work[0].load_lb)} lb × ` : ''
-  const rpes = work.map((s) => s.rpe).filter((r): r is number => r != null)
-  const rpe = rpes.length ? ` · RPE ${Math.max(...rpes)}` : ''
-  return `${head}${each.join(', ')}${rpe}`
+/** Each work set of a past session, short: "185 × 5 @8.5", "-160 × 8", "12", "60 s", "3.11 mi". */
+export function describeSets(session: PastSession): string[] {
+  return session.sets
+    .filter((s) => !s.is_warmup)
+    .map((s) => {
+      const parts: string[] = []
+      if (s.load_lb != null) parts.push(`${Number(s.load_lb)}${s.reps != null ? ' ×' : ' lb'}`)
+      if (s.reps != null) parts.push(`${s.reps}`)
+      if (s.distance_m != null) parts.push(formatDistance(Number(s.distance_m)))
+      if (s.seconds != null) parts.push(Number(s.seconds) >= 120 ? formatMinutes(Number(s.seconds)) : `${Number(s.seconds)} s`)
+      return `${parts.join(' ') || '✓'}${s.rpe != null ? ` @${Number(s.rpe)}` : ''}`
+    })
+}
+
+/** 1500 -> "25:00". */
+function formatMinutes(seconds: number): string {
+  const whole = Math.round(seconds)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
 /**

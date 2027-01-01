@@ -55,3 +55,9 @@ export function addMonths(month: string, n: number): string {
   const [y, m] = month.split('-').map(Number)
   return localISODate(new Date(y, m - 1 + n, 1)).slice(0, 7)
 }
+
+/** "Oct 13" */
+export function formatShort(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}

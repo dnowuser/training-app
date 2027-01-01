@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { AnatomyMap } from '../components/AnatomyMap'
 import { MuscleDiagram } from '../components/MuscleDiagram'
-import { formatDay } from '../lib/dates'
+import { PastSessions } from '../components/PastSessions'
 import { loadExercise, loadLibrary, videoSearchUrl, type ExerciseDetail, type LibraryExercise } from '../lib/library'
 import { exerciseLevels } from '../lib/muscles'
 import { exerciseFills } from '../lib/overview'
 import { WEEKDAYS } from '../lib/plan'
 import { describePrescription } from '../lib/prescription'
-import { describeLastTime } from '../lib/progression'
 import { supabase } from '../lib/supabase'
 import type { Area, Measure } from '../lib/types'
 
@@ -137,6 +136,17 @@ export function ExerciseScreen() {
         {AREA_LABELS[e.area]} · you log {MEASURE_LABELS[e.measure]}
       </p>
 
+      <h2 className="mt-5 text-xs font-semibold tracking-wide text-neutral-500 uppercase">How to do it</h2>
+      <p className="mt-1">{e.cues ?? 'No instructions yet.'}</p>
+      <a href={videoSearchUrl(e.name)} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm underline">
+        Watch how-to videos ↗
+      </a>
+
+      <h2 className="mt-5 text-xs font-semibold tracking-wide text-neutral-500 uppercase">Your history</h2>
+      <div className="mt-1">
+        <PastSessions history={history} limit={12} />
+      </div>
+
       <h2 className="mt-5 text-xs font-semibold tracking-wide text-neutral-500 uppercase">Works</h2>
       {e.muscle_detail?.length ? (
         <AnatomyMap fills={exerciseFills(e.muscle_detail)} label={`Muscles ${e.name} works`} className="mx-auto mt-2 w-full max-w-sm" />
@@ -163,12 +173,6 @@ export function ExerciseScreen() {
         </>
       )}
 
-      <h2 className="mt-5 text-xs font-semibold tracking-wide text-neutral-500 uppercase">How to do it</h2>
-      <p className="mt-1">{e.cues ?? 'No instructions yet.'}</p>
-      <a href={videoSearchUrl(e.name)} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm underline">
-        Watch how-to videos ↗
-      </a>
-
       <h2 className="mt-5 text-xs font-semibold tracking-wide text-neutral-500 uppercase">In your plan</h2>
       {plan.length ? (
         <ul className="mt-1 space-y-1 text-sm">
@@ -181,22 +185,6 @@ export function ExerciseScreen() {
         </ul>
       ) : (
         <p className="mt-1 text-sm text-neutral-500">Not in the weekly plan.</p>
-      )}
-
-      <h2 className="mt-5 text-xs font-semibold tracking-wide text-neutral-500 uppercase">Your history</h2>
-      {history.length ? (
-        <ul className="mt-1 space-y-1 text-sm">
-          {history.slice(0, 12).map((h) => (
-            <li key={h.date}>
-              <Link to={`/day/${h.date}`} className="underline">
-                {formatDay(h.date)}
-              </Link>{' '}
-              · {describeLastTime(h)}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1 text-sm text-neutral-500">Nothing logged yet.</p>
       )}
     </section>
   )
